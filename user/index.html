@@ -33,6 +33,7 @@
         <ul class="nav__list">
           <li><a href="#home" class="nav__link active" data-section="home">Home</a></li>
           <li><a href="#collections" class="nav__link" data-section="collections">Collections</a></li>
+          <li><a href="#orders" class="nav__link" data-section="orders">My Orders</a></li>
           <li><a href="#contact" class="nav__link" data-section="contact">Contact</a></li>
         </ul>
       </nav>
@@ -132,6 +133,19 @@
       </div>
     </section>
 
+    <!-- ========== MY ORDERS SECTION ========== -->
+    <section class="section orders" id="orders">
+      <div class="container">
+        <div class="section-header reveal">
+          <h2 class="section-title">My Orders</h2>
+          <p class="section-subtitle">Everything you've ordered from this device, and when it will reach you</p>
+        </div>
+        <div class="orders-list" id="ordersList" aria-live="polite">
+          <!-- Orders rendered by JavaScript (loadMyOrders in maas-trends.js) -->
+        </div>
+      </div>
+    </section>
+
     <!-- ========== CONTACT SECTION ========== -->
     <section class="section contact" id="contact">
       <div class="container">
@@ -228,6 +242,7 @@
       <nav class="footer__nav" aria-label="Footer navigation">
         <a href="#home">Home</a>
         <a href="#collections">Collections</a>
+        <a href="#orders">My Orders</a>
         <a href="#contact">Contact</a>
       </nav>
     </div>

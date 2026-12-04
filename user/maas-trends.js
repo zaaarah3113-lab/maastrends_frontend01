@@ -794,6 +794,7 @@ async function finalizeOrder(form, paymentMethod) {
 
 /** Show order confirmation modal, using the real Order document from the backend */
 function showOrderConfirmation(order, paymentMethod, isOnlinePaid = false) {  
+  loadMyOrders();
   const modal = document.getElementById('confirmationModal');  
   const content = document.getElementById('confirmationContent');  
   const s = order.shipping;  
@@ -1445,7 +1446,7 @@ function initNavigation() {
  * Highlight active nav link based on scroll position
  */
 function updateActiveNavLink() {
-  const sections = ['home', 'collections', 'contact'];
+  const sections = ['home', 'collections', 'orders', 'contact'];
   const headerHeight = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--header-height'), 10) || 72;
   let current = 'home';
 
@@ -1646,5 +1647,131 @@ document.addEventListener('DOMContentLoaded', () => {
   initNewArrivalsHover();
   renderProducts();
   renderNewArrivals();
+  loadMyOrders();
   observeRevealElements();
 });
+
+// ===== my-orders.js =====
+/**
+ * "My Orders" section — lists the orders placed from this browser
+ * (matched server-side by the guest session cookie). Online orders only
+ * show up once Razorpay has confirmed the payment.
+ */
+const ORDER_STATUS_STEPS = ['order_placed', 'processing', 'shipped', 'delivered'];
+const ORDER_STATUS_LABELS = {
+  order_placed: 'Order Placed',
+  processing: 'Processing',
+  shipped: 'Shipped',
+  delivered: 'Delivered',
+  cancelled: 'Cancelled',
+};
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
+}
+
+function formatOrderDate(value, withYear = true) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const opts = { day: 'numeric', month: 'short' };
+  if (withYear) opts.year = 'numeric';
+  return d.toLocaleDateString('en-IN', opts);
+}
+
+function renderOrderCard(order) {
+  const status = order.orderStatus || 'order_placed';
+  const isCancelled = status === 'cancelled';
+  const isDelivered = status === 'delivered';
+  const stepIndex = Math.max(0, ORDER_STATUS_STEPS.indexOf(status));
+  const paid = order.paymentStatus === 'paid';
+  const paymentText = paid
+    ? 'Paid online'
+    : (order.paymentMethod === 'cod' ? 'Cash on Delivery' : 'Payment pending');
+
+  let deliveryText;
+  if (isCancelled) {
+    deliveryText = 'This order was cancelled';
+  } else if (isDelivered) {
+    deliveryText = 'Delivered';
+  } else {
+    const from = formatOrderDate(order.deliveryFrom, false);
+    const by = formatOrderDate(order.deliveryBy);
+    deliveryText = `Arriving between ${from} – ${by}`;
+  }
+
+  const itemsHtml = (order.items || []).map(item => `
+      <li class="order-item">
+        <img class="order-item__img" src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" loading="lazy"
+             onerror="this.style.visibility='hidden'">
+        <div class="order-item__info">
+          <p class="order-item__name">${escapeHtml(item.name)}</p>
+          <p class="order-item__meta">Qty ${Number(item.quantity) || 1} · ${formatPrice(item.price)}</p>
+        </div>
+        <p class="order-item__price">${formatPrice(item.subtotal ?? (item.price * item.quantity))}</p>
+      </li>`).join('');
+
+  const stepsHtml = isCancelled ? '' : `
+      <ol class="order-steps" aria-label="Order progress">
+        ${ORDER_STATUS_STEPS.map((s, i) => `
+          <li class="order-steps__step${i <= stepIndex ? ' is-done' : ''}${i === stepIndex ? ' is-current' : ''}">
+            <span class="order-steps__dot" aria-hidden="true"></span>
+            <span class="order-steps__label">${ORDER_STATUS_LABELS[s]}</span>
+          </li>`).join('')}
+      </ol>`;
+
+  return `
+    <article class="order-card${isCancelled ? ' order-card--cancelled' : ''}">
+      <header class="order-card__head">
+        <div>
+          <p class="order-card__number">Order #${escapeHtml(order.orderNumber)}</p>
+          <p class="order-card__date">Placed on ${formatOrderDate(order.createdAt)}</p>
+        </div>
+        <span class="order-card__badge order-card__badge--${escapeHtml(status)}">${ORDER_STATUS_LABELS[status] || escapeHtml(status)}</span>
+      </header>
+
+      <div class="order-card__delivery">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="1" y="3" width="15" height="13"/><path d="M16 8h4l3 3v5h-7V8z"/>
+          <circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>
+        </svg>
+        <span>${deliveryText}${order.city && !isCancelled && !isDelivered ? ` · to ${escapeHtml(order.city)}` : ''}</span>
+      </div>
+
+      ${stepsHtml}
+
+      <ul class="order-card__items">${itemsHtml}</ul>
+
+      <footer class="order-card__foot">
+        <span class="order-card__payment">${paymentText}</span>
+        <span class="order-card__total">Total <strong>${formatPrice(order.grandTotal)}</strong></span>
+      </footer>
+    </article>`;
+}
+
+async function loadMyOrders() {
+  const list = document.getElementById('ordersList');
+  if (!list) return;
+  list.innerHTML = '<p class="orders-empty">Loading your orders...</p>';
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/my-orders`, { credentials: 'include' });
+    if (!res.ok) throw new Error('Failed to load orders');
+    const orders = await res.json();
+
+    if (!Array.isArray(orders) || orders.length === 0) {
+      list.innerHTML = `
+        <div class="orders-empty">
+          <p>You haven't placed any orders yet.</p>
+          <a href="#collections" class="btn btn--gold">Start Shopping</a>
+        </div>`;
+      return;
+    }
+
+    list.innerHTML = orders.map(renderOrderCard).join('');
+  } catch (err) {
+    console.error('Could not load orders:', err);
+    list.innerHTML = '<p class="orders-empty">Could not load your orders right now. Please try again in a moment.</p>';
+  }
+}
