@@ -109,7 +109,7 @@ function filterProducts(category, query) {
 
 const WhatsAppConfig = {
   // Merchant WhatsApp number (with country code, no + or spaces)
-  phoneNumber: '919876543210',
+  phoneNumber: '919500820522',
 
   // Optional: WhatsApp community/group invite link
   communityLink: '',
@@ -200,18 +200,20 @@ function initWhatsApp() {
   const floatBtn = document.getElementById('whatsappFloat');
   const contactBtn = document.getElementById('contactWhatsAppBtn');
 
+  // Real links (not JS popups) so they open the WhatsApp app reliably on
+  // phones and inside in-app browsers that block window.open.
+  const inquiryUrl = getWhatsAppUrl(`Hi ${WhatsAppConfig.shopName}! I'd like to inquire about your products.`);
+
   if (floatBtn) {
-    floatBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      openWhatsAppCommunity();
-    });
+    floatBtn.href = WhatsAppConfig.communityLink || inquiryUrl;
+    floatBtn.target = '_blank';
+    floatBtn.rel = 'noopener';
   }
 
   if (contactBtn) {
-    contactBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      openWhatsAppInquiry();
-    });
+    contactBtn.href = inquiryUrl;
+    contactBtn.target = '_blank';
+    contactBtn.rel = 'noopener';
   }
 }
 
