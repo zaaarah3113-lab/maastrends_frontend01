@@ -794,7 +794,6 @@ async function finalizeOrder(form, paymentMethod) {
 
 /** Show order confirmation modal, using the real Order document from the backend */
 function showOrderConfirmation(order, paymentMethod, isOnlinePaid = false) {  
-  loadMyOrders();
   const modal = document.getElementById('confirmationModal');  
   const content = document.getElementById('confirmationContent');  
   const s = order.shipping;  
@@ -1108,15 +1107,12 @@ let newArrivalsTimer = null;
 let newArrivalsIndex = 0;
 let newArrivalsCount = 0;
 
-/** Move the track to the given slide index and update the active dot */
-function goToNewArrivalSlide(index) {
-  const track = document.getElementById('newArrivalsTrack');
-  if (!track) return;
+/** Scroll the (swipeable) slider to the given slide index */
+function goToNewArrivalSlide(index, smooth = true) {
+  const slider = document.getElementById('newArrivalsSlider');
+  if (!slider) return;
   newArrivalsIndex = index;
-  track.style.transform = `translateX(-${index * 100}%)`;
-  document.querySelectorAll('.new-arrivals__dot').forEach((dot, i) => {
-    dot.classList.toggle('active', i === index);
-  });
+  slider.scrollTo({ left: index * slider.clientWidth, behavior: smooth ? 'smooth' : 'auto' });
 }
 
 function stopNewArrivalsAutoSlide() {
@@ -1144,7 +1140,6 @@ async function renderNewArrivals() {
   const frame = document.getElementById('heroVisualFrame');
   const slider = document.getElementById('newArrivalsSlider');
   const track = document.getElementById('newArrivalsTrack');
-  const dotsWrap = document.getElementById('newArrivalsDots');
   const placeholder = document.getElementById('heroVisualPlaceholder');
   if (!frame || !track) return;
 
@@ -1164,7 +1159,6 @@ async function renderNewArrivals() {
       if (slider) slider.hidden = true;
       if (placeholder) placeholder.hidden = false;
       track.innerHTML = '';
-      if (dotsWrap) dotsWrap.innerHTML = '';
       return;
     }
 
@@ -1197,19 +1191,7 @@ async function renderNewArrivals() {
       slide.addEventListener('click', () => goToProductInCollections(slide.dataset.productId));
     });
 
-    if (dotsWrap) {
-      dotsWrap.innerHTML = newArrivalsCount > 1
-        ? newArrivals.map((_, i) => `<button class="new-arrivals__dot${i === 0 ? ' active' : ''}" data-slide-index="${i}" aria-label="Go to slide ${i + 1}"></button>`).join('')
-        : '';
-      dotsWrap.querySelectorAll('.new-arrivals__dot').forEach(dot => {
-        dot.addEventListener('click', () => {
-          goToNewArrivalSlide(parseInt(dot.dataset.slideIndex, 10));
-          startNewArrivalsAutoSlide();
-        });
-      });
-    }
-
-    goToNewArrivalSlide(0);
+    goToNewArrivalSlide(0, false);
     startNewArrivalsAutoSlide();
     observeRevealElements();
   } catch (error) {
@@ -1446,7 +1428,7 @@ function initNavigation() {
  * Highlight active nav link based on scroll position
  */
 function updateActiveNavLink() {
-  const sections = ['home', 'collections', 'orders', 'contact'];
+  const sections = ['home', 'collections', 'contact'];
   const headerHeight = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--header-height'), 10) || 72;
   let current = 'home';
 
@@ -1611,6 +1593,21 @@ function initNewArrivalsHover() {
   if (!slider) return;
   slider.addEventListener('mouseenter', stopNewArrivalsAutoSlide);
   slider.addEventListener('mouseleave', startNewArrivalsAutoSlide);
+
+  // Swipe support: pause auto-slide while the finger is down, keep the
+  // current index in sync with where the user swiped to, then resume.
+  let resumeTimer = null;
+  const pauseThenResume = () => {
+    stopNewArrivalsAutoSlide();
+    clearTimeout(resumeTimer);
+    resumeTimer = setTimeout(startNewArrivalsAutoSlide, 5000);
+  };
+  slider.addEventListener('touchstart', pauseThenResume, { passive: true });
+  slider.addEventListener('wheel', pauseThenResume, { passive: true });
+  slider.addEventListener('scroll', () => {
+    if (!slider.clientWidth) return;
+    newArrivalsIndex = Math.round(slider.scrollLeft / slider.clientWidth);
+  }, { passive: true });
 }
 
 /**
@@ -1647,7 +1644,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initNewArrivalsHover();
   renderProducts();
   renderNewArrivals();
-  loadMyOrders();
+  initMyOrdersPage();
   observeRevealElements();
 });
 
@@ -1774,4 +1771,87 @@ async function loadMyOrders() {
     console.error('Could not load orders:', err);
     list.innerHTML = '<p class="orders-empty">Could not load your orders right now. Please try again in a moment.</p>';
   }
+}
+
+/**
+ * My Orders opens as its own full-screen page from the menu only — it is not
+ * part of the scrolling Home → Collections → Contact flow. Uses the
+ * #my-orders hash so the phone's Back button closes it.
+ */
+let ordersOpenedViaPush = false;
+
+function setOrdersPageVisible(visible) {
+  const page = document.getElementById('ordersPage');
+  if (!page) return;
+  if (visible === !page.hidden) return;
+  page.hidden = !visible;
+  document.body.classList.toggle('orders-page-open', visible);
+  if (visible) {
+    page.scrollTop = 0;
+    loadMyOrders();
+    document.getElementById('ordersPageClose')?.focus({ preventScroll: true });
+  }
+}
+
+function openMyOrdersPage() {
+  if (location.hash !== '#my-orders') {
+    ordersOpenedViaPush = true;
+    location.hash = 'my-orders';
+  } else {
+    setOrdersPageVisible(true);
+  }
+}
+
+function closeMyOrdersPage() {
+  if (location.hash === '#my-orders') {
+    if (ordersOpenedViaPush) {
+      history.back();
+    } else {
+      history.replaceState(null, '', location.pathname + location.search);
+      setOrdersPageVisible(false);
+    }
+  } else {
+    setOrdersPageVisible(false);
+  }
+  ordersOpenedViaPush = false;
+}
+
+function initMyOrdersPage() {
+  const link = document.getElementById('myOrdersLink');
+  const nav = document.getElementById('nav');
+  const navToggle = document.getElementById('navToggle');
+
+  link?.addEventListener('click', (e) => {
+    e.preventDefault();
+    nav?.classList.remove('open');
+    navToggle?.classList.remove('active');
+    navToggle?.setAttribute('aria-expanded', 'false');
+    link.classList.remove('active');
+    openMyOrdersPage();
+  });
+
+  document.getElementById('ordersPageClose')?.addEventListener('click', closeMyOrdersPage);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !document.getElementById('ordersPage')?.hidden) closeMyOrdersPage();
+  });
+
+  // "Start Shopping" inside the page: close it, then go to Collections
+  document.getElementById('ordersList')?.addEventListener('click', (e) => {
+    const a = e.target.closest('a[href="#collections"]');
+    if (!a) return;
+    e.preventDefault();
+    closeMyOrdersPage();
+    setTimeout(() => {
+      const target = document.getElementById('collections');
+      const offset = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--header-height'), 10) || 72;
+      if (target) window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - offset, behavior: 'smooth' });
+    }, 50);
+  });
+
+  window.addEventListener('hashchange', () => {
+    setOrdersPageVisible(location.hash === '#my-orders');
+  });
+
+  if (location.hash === '#my-orders') setOrdersPageVisible(true);
 }

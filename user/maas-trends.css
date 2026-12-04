@@ -918,18 +918,29 @@ h1, h2, h3, h4, h5, h6 {
   position: relative;
   max-width: 380px;
   margin: 0 auto;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: pan-x pan-y;
   border-radius: var(--border-radius-lg);
+}
+
+.new-arrivals__slider::-webkit-scrollbar {
+  display: none;
 }
 
 .new-arrivals__track {
   display: flex;
-  transition: transform var(--transition-slow);
 }
 
 .new-arrivals__slide {
   flex: 0 0 100%;
   min-width: 0;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
 }
 
 .new-arrivals__slide .product-card {
@@ -950,34 +961,6 @@ h1, h2, h3, h4, h5, h6 {
   text-transform: uppercase;
   padding: 0.25rem 0.75rem;
   border-radius: var(--border-radius-sm);
-}
-
-.new-arrivals__dots {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: var(--space-sm);
-  margin-top: var(--space-lg);
-}
-
-.new-arrivals__dot {
-  width: 9px;
-  height: 9px;
-  border-radius: var(--border-radius-full);
-  border: none;
-  background: var(--color-accent-mint-dark);
-  cursor: pointer;
-  padding: 0;
-  transition: background var(--transition-base), transform var(--transition-base);
-}
-
-.new-arrivals__dot:hover {
-  background: var(--color-secondary-light);
-}
-
-.new-arrivals__dot.active {
-  background: var(--color-primary);
-  transform: scale(1.25);
 }
 
 @media (min-width: 640px) {
@@ -1989,9 +1972,12 @@ img {
     text-align: center;
   }
 
-  /* Keep brand visible on tablet */
+  /* Keep brand visible and prominent on tablet/mobile (text only — the
+     header bar itself keeps its height) */
   .header__brand-script {
-    font-size: 1.1rem;
+    font-size: 1.75rem;
+    line-height: 1;
+    white-space: nowrap;
   }
 
   .header__brand-sub {
@@ -2127,8 +2113,7 @@ img {
   }
 
   .header__brand-script {
-    font-size: 1.25rem;
-    white-space: nowrap;
+    font-size: 1.65rem;
   }
 
   .hero {
@@ -2372,10 +2357,6 @@ img {
   }
 }
 /* ---- MY ORDERS ---- */
-.orders {
-  background: var(--color-cream);
-}
-
 .orders-list {
   display: grid;
   gap: var(--space-lg);
@@ -2630,4 +2611,80 @@ img {
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
   }
+}
+
+/* ---- MY ORDERS PAGE (full-screen, opened from the menu) ---- */
+.orders-page {
+  position: fixed;
+  inset: 0;
+  z-index: 260; /* above header, WhatsApp and cart; below modals and toasts */
+  background: var(--color-cream);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  animation: ordersPageIn 0.25s ease;
+}
+
+.orders-page[hidden] {
+  display: none;
+}
+
+@keyframes ordersPageIn {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+
+body.orders-page-open {
+  overflow: hidden;
+}
+
+.orders-page__bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  height: var(--header-height);
+  padding: env(safe-area-inset-top, 0px) var(--space-md) 0;
+  background: rgba(255, 255, 255, 0.97);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.orders-page__back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-primary);
+  cursor: pointer;
+}
+
+.orders-page__back:hover,
+.orders-page__back:focus-visible {
+  background: rgba(76, 29, 128, 0.08);
+}
+
+.orders-page__title {
+  font-family: var(--font-heading);
+  font-size: 1.35rem;
+  color: var(--color-primary);
+  margin: 0;
+}
+
+.orders-page__body {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: var(--space-lg) var(--space-md) calc(var(--space-2xl) + env(safe-area-inset-bottom, 0px));
+}
+
+.orders-page__subtitle {
+  text-align: center;
+  color: var(--color-text-light);
+  margin: 0 auto var(--space-lg);
+  max-width: 520px;
 }
