@@ -411,9 +411,10 @@ function initCart() {
 
 // ===== checkout.js (LIVE BACKEND VERSION) =====
 /** * Checkout & Order Confirmation Module 
- * Checkout always goes through the server-side cart (/api/orders/checkout). 
- * Razorpay is intentionally not wired yet (backend keys not decided) — only 
- * Cash on Delivery is live for now; online methods show a "coming soon" toast. 
+ * Cash on Delivery goes through the server-side cart (/api/orders/checkout).
+ * Online payments create a Razorpay order on the server
+ * (/api/orders/razorpay/create), open the Razorpay popup, then poll
+ * /api/orders/:id/payment-status until the webhook marks the order paid.
  */
 
 /** Live delivery charge fetched from backend when pincode is entered */
