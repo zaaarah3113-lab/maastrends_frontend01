@@ -5,6 +5,33 @@
  */
 
 const API_BASE_URL = "https://stackblitz-zentra-client1.onrender.com/api";
+
+/**
+ * Guest identity that survives browsers which block cross-site cookies
+ * (Safari, Brave, iPhone). The backend's ID is stored in localStorage and
+ * sent as X-Guest-Id on every API call, so cart, checkout and My Orders all
+ * stay linked to this device.
+ */
+const GUEST_ID_KEY = 'zt_guest_id';
+(function attachGuestIdToApiCalls() {
+  const nativeFetch = window.fetch.bind(window);
+  const readId = () => { try { return localStorage.getItem(GUEST_ID_KEY); } catch { return null; } };
+  const saveId = (id) => { try { localStorage.setItem(GUEST_ID_KEY, id); } catch { /* private mode */ } };
+
+  window.fetch = async (input, init = {}) => {
+    const url = typeof input === 'string' ? input : (input && input.url) || '';
+    if (!url.startsWith(API_BASE_URL)) return nativeFetch(input, init);
+
+    const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+    const stored = readId();
+    if (stored) headers.set('X-Guest-Id', stored);
+
+    const response = await nativeFetch(input, { ...init, headers, credentials: init.credentials || 'include' });
+    const fromServer = response.headers.get('X-Guest-Id');
+    if (fromServer && fromServer !== stored) saveId(fromServer);
+    return response;
+  };
+})();
 /** Format price in Indian Rupees */
 function formatPrice(amount) {
   const n = Number(amount ?? 0);
@@ -721,8 +748,23 @@ async function startRazorpayCheckout(form, paymentMethod) {
       theme: { color: '#4c1d80' },
       handler: async function (response) {
         try {
-          // Success callback from Razorpay popup
-          // Note: We don't mark as paid here. We poll our backend which waits for the webhook.
+          // Success callback from Razorpay popup. Send Razorpay's signed receipt
+          // to the backend, which verifies the signature and marks the order
+          // paid (the dashboard webhook does the same as a backup), then poll.
+          try {
+            await fetch(`${API_BASE_URL}/orders/${data.orderId}/verify-payment`, {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+              }),
+            });
+          } catch (verifyErr) {
+            console.warn('Direct payment verification failed; waiting for webhook.', verifyErr);
+          }
           const orderData = await pollPaymentStatus(data.orderId);
           
           await loadCart();
